@@ -32,6 +32,7 @@ const nextConfig: NextConfig = {
     "@remotion/bundler",
     "@remotion/renderer",
     "esbuild",
+    "playwright-core",
   ],
 };
 

@@ -25,10 +25,14 @@ interface SettingsState {
   publishingTimezone: string;
   storagePath: string;
   renderConcurrency: number;
+  hasOpenAiKey?: boolean;
+  hasGeminiKey?: boolean;
 }
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<SettingsState | null>(null);
+  const [openAiApiKey, setOpenAiApiKey] = useState("");
+  const [geminiApiKey, setGeminiApiKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
 
@@ -46,14 +50,20 @@ export default function SettingsPage() {
     setSaving(true);
     setSavedBanner(false);
     try {
+      const payload: Record<string, unknown> = { ...settings };
+      if (openAiApiKey.trim()) payload.openAiApiKey = openAiApiKey.trim();
+      if (geminiApiKey.trim()) payload.geminiApiKey = geminiApiKey.trim();
+
       const res = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
         const data = await res.json();
         setSettings(data.settings);
+        setOpenAiApiKey("");
+        setGeminiApiKey("");
         setSavedBanner(true);
       }
     } finally {
@@ -220,6 +230,39 @@ export default function SettingsPage() {
                   onChange={(e) =>
                     setSettings({ ...settings, publishingTimezone: e.target.value })
                   }
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Optional AI Metadata Keys (Encrypted at Rest)</CardTitle>
+              <CardDescription>
+                Keys are encrypted with AES-256-GCM in PostgreSQL and never exposed to the browser.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>
+                  OpenAI API Key {settings.hasOpenAiKey ? "(Configured)" : "(Optional)"}
+                </Label>
+                <Input
+                  type="password"
+                  value={openAiApiKey}
+                  onChange={(e) => setOpenAiApiKey(e.target.value)}
+                  placeholder={settings.hasOpenAiKey ? "•••••••• (leave blank to keep)" : "sk-..."}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>
+                  Gemini API Key {settings.hasGeminiKey ? "(Configured)" : "(Optional)"}
+                </Label>
+                <Input
+                  type="password"
+                  value={geminiApiKey}
+                  onChange={(e) => setGeminiApiKey(e.target.value)}
+                  placeholder={settings.hasGeminiKey ? "•••••••• (leave blank to keep)" : "AIza..."}
                 />
               </div>
             </CardContent>

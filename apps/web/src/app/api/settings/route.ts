@@ -1,7 +1,47 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@timeflow/db";
-import { applicationSettingsSchema } from "@timeflow/shared";
+import { applicationSettingsSchema, encryptSecret } from "@timeflow/shared";
 import { getSession } from "@/lib/auth";
+
+const settingsPatchSchema = applicationSettingsSchema.partial().extend({
+  openAiApiKey: z.string().trim().max(300).optional(),
+  geminiApiKey: z.string().trim().max(300).optional(),
+  clearOpenAiKey: z.boolean().optional(),
+  clearGeminiKey: z.boolean().optional(),
+});
+
+function formatPublicSettings(s: {
+  id: string;
+  defaultResolution: string;
+  defaultFps: number;
+  defaultBitrateKbps: number;
+  defaultStyle: string;
+  defaultAudioMode: string;
+  defaultVisibility: string;
+  publishingTimezone: string;
+  storagePath: string;
+  renderConcurrency: number;
+  encryptedOpenAiKey: string | null;
+  encryptedGeminiKey: string | null;
+  updatedAt: Date;
+}) {
+  return {
+    id: s.id,
+    defaultResolution: s.defaultResolution,
+    defaultFps: s.defaultFps,
+    defaultBitrateKbps: s.defaultBitrateKbps,
+    defaultStyle: s.defaultStyle,
+    defaultAudioMode: s.defaultAudioMode,
+    defaultVisibility: s.defaultVisibility,
+    publishingTimezone: s.publishingTimezone,
+    storagePath: s.storagePath,
+    renderConcurrency: s.renderConcurrency,
+    hasOpenAiKey: Boolean(s.encryptedOpenAiKey || process.env.OPENAI_API_KEY),
+    hasGeminiKey: Boolean(s.encryptedGeminiKey || process.env.GEMINI_API_KEY),
+    updatedAt: s.updatedAt,
+  };
+}
 
 export async function GET() {
   const session = await getSession();
@@ -13,22 +53,9 @@ export async function GET() {
     where: { userId: session.userId },
     update: {},
     create: { userId: session.userId },
-    select: {
-      id: true,
-      defaultResolution: true,
-      defaultFps: true,
-      defaultBitrateKbps: true,
-      defaultStyle: true,
-      defaultAudioMode: true,
-      defaultVisibility: true,
-      publishingTimezone: true,
-      storagePath: true,
-      renderConcurrency: true,
-      updatedAt: true,
-    },
   });
 
-  return NextResponse.json({ settings });
+  return NextResponse.json({ settings: formatPublicSettings(settings) });
 }
 
 export async function PATCH(request: Request) {
@@ -38,7 +65,7 @@ export async function PATCH(request: Request) {
   }
 
   const body = await request.json();
-  const parsed = applicationSettingsSchema.partial().safeParse(body);
+  const parsed = settingsPatchSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "Invalid settings" },
@@ -46,24 +73,37 @@ export async function PATCH(request: Request) {
     );
   }
 
+  const {
+    openAiApiKey,
+    geminiApiKey,
+    clearOpenAiKey,
+    clearGeminiKey,
+    ...baseSettings
+  } = parsed.data;
+
+  const encKey = process.env.ENCRYPTION_KEY || "";
+  const extraData: {
+    encryptedOpenAiKey?: string | null;
+    encryptedGeminiKey?: string | null;
+  } = {};
+
+  if (clearOpenAiKey) {
+    extraData.encryptedOpenAiKey = null;
+  } else if (openAiApiKey) {
+    extraData.encryptedOpenAiKey = encryptSecret(openAiApiKey, encKey);
+  }
+
+  if (clearGeminiKey) {
+    extraData.encryptedGeminiKey = null;
+  } else if (geminiApiKey) {
+    extraData.encryptedGeminiKey = encryptSecret(geminiApiKey, encKey);
+  }
+
   const updated = await prisma.applicationSettings.upsert({
     where: { userId: session.userId },
-    update: parsed.data,
-    create: { userId: session.userId, ...parsed.data },
-    select: {
-      id: true,
-      defaultResolution: true,
-      defaultFps: true,
-      defaultBitrateKbps: true,
-      defaultStyle: true,
-      defaultAudioMode: true,
-      defaultVisibility: true,
-      publishingTimezone: true,
-      storagePath: true,
-      renderConcurrency: true,
-      updatedAt: true,
-    },
+    update: { ...baseSettings, ...extraData },
+    create: { userId: session.userId, ...baseSettings, ...extraData },
   });
 
-  return NextResponse.json({ settings: updated });
+  return NextResponse.json({ settings: formatPublicSettings(updated) });
 }

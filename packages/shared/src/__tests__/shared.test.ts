@@ -2,12 +2,15 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   SAMPLE_BATCH_CSV,
+  buildRuleBasedMetadataSuggestions,
+  buildThumbnailHtml,
   calculateRemainingSeconds,
   computeFrameTransforms,
   computeTotalFrames,
   decryptSecret,
   encryptSecret,
   formatCountdown,
+  formatHumanDurationLabel,
   getRenderDimensions,
   parseBatchCsv,
   parseDurationText,
@@ -93,5 +96,42 @@ describe("batch duration and CSV parsing", () => {
     assert.equal(parsed.rows.length, 7);
     assert.equal(parsed.rows[2]?.resolution, "4K");
     assert.equal(parsed.rows[6]?.durationSeconds, 86400);
+  });
+});
+
+describe("thumbnail HTML and metadata generation", () => {
+  it("formats human duration labels and rule-based SEO metadata", () => {
+    assert.equal(formatHumanDurationLabel(600).shortUpper, "10 MINUTE");
+    assert.equal(formatHumanDurationLabel(86400).shortUpper, "24 HOUR");
+
+    const meta = buildRuleBasedMetadataSuggestions({
+      durationSeconds: 86400,
+      style: "DIGITAL",
+      resolution: "1080p",
+    });
+    assert.equal(meta.titleSuggestions.length, 4);
+    assert.ok(meta.title.includes("24 Hour"));
+    assert.ok(meta.hashtags.includes("#24HOURTimer"));
+  });
+
+  it("escapes HTML safely in 1280x720 thumbnail markup", () => {
+    const html = buildThumbnailHtml({
+      templateName: "modern-bold",
+      titleText: "10 MINUTE <TIMER>",
+      subtitleText: "Focus & Study",
+      styleConfig: {
+        backgroundFrom: "#090B14",
+        backgroundTo: "#181E3A",
+        accentColor: "#6366F1",
+        textColor: "#FFFFFF",
+        brandText: "TIMEFLOW",
+        durationBadgeText: "10:00",
+        showDurationBadge: true,
+        glowIntensity: 45,
+      },
+    });
+    assert.ok(html.includes("1280px"));
+    assert.ok(html.includes("10 MINUTE &lt;TIMER&gt;"));
+    assert.ok(!html.includes("<TIMER>"));
   });
 });

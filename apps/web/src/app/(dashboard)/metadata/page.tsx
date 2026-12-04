@@ -1,17 +1,42 @@
-import { PhasePlaceholder } from "@/components/layout/PhasePlaceholder";
+import React from "react";
+import { redirect } from "next/navigation";
+import { prisma } from "@timeflow/db";
+import { getSession } from "@/lib/auth";
+import { MetadataStudioClient } from "@/components/metadata/MetadataStudioClient";
 
-export default function MetadataPage() {
+export default async function MetadataPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ videoId?: string }>;
+}) {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const resolved = await searchParams;
+
+  const videos = await prisma.video.findMany({
+    where: { userId: session.userId },
+    include: {
+      metadata: {
+        select: {
+          title: true,
+          description: true,
+          tags: true,
+          hashtags: true,
+          categoryId: true,
+          playlistSuggestion: true,
+          aiGenerated: true,
+          modelUsed: true,
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+
   return (
-    <PhasePlaceholder
-      title="AI Metadata"
-      description="Generate natural SEO-ready titles, descriptions, tags, hashtags, and playlist suggestions."
-      phase="Phase 5"
-      capabilities={[
-        "Optional OpenAI / Gemini API key integration",
-        "Deterministic rule-based fallback generator",
-        "Multiple title suggestions & manual editing",
-        "Reusable metadata templates",
-      ]}
+    <MetadataStudioClient
+      videos={videos}
+      initialVideoId={resolved.videoId ?? null}
     />
   );
 }
