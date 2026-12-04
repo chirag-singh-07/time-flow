@@ -1,0 +1,30 @@
+{
+  "name": "timeflow-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TimeFlow Studio - Automated timer video generation and YouTube publishing platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@timeflow/web",
+    "dev:all": "concurrently -n web,worker -c blue,magenta \"npm run dev --workspace=@timeflow/web\" \"npm run dev --workspace=@timeflow/worker\"",
+    "build": "npm run build --workspace=@timeflow/shared && npm run db:generate && npm run build --workspace=@timeflow/web",
+    "typecheck": "npm run typecheck --workspace=@timeflow/shared && npm run typecheck --workspace=@timeflow/db && npm run typecheck --workspace=@timeflow/web",
+    "test": "npm run test --workspace=@timeflow/shared && npm run test --workspace=@timeflow/web",
+    "db:generate": "npm run generate --workspace=@timeflow/db",
+    "db:push": "npm run push --workspace=@timeflow/db",
+    "db:migrate": "npm run migrate --workspace=@timeflow/db",
+    "db:seed": "npm run seed --workspace=@timeflow/db",
+    "db:studio": "npm run studio --workspace=@timeflow/db"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

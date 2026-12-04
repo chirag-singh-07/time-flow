@@ -1,0 +1,13 @@
+{
+  "name": "@timeflow/renderer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@timeflow/shared": "*"
+  }
+}

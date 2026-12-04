@@ -1,0 +1,383 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum TimerStyle {
+  DIGITAL
+  CIRCULAR
+  MINIMAL
+  FLIP_CLOCK
+  NEON
+  FUTURISTIC
+  ANALOG
+  PROGRESS_BAR
+  CINEMATIC
+  MINIMALIST_TYPOGRAPHY
+}
+
+enum TemplateCategory {
+  MINIMAL
+  PREMIUM
+  FUTURISTIC
+  CINEMATIC
+  STUDY
+  FITNESS
+  EVENTS
+}
+
+enum WorkflowStatus {
+  PENDING
+  RENDERING
+  RENDERED
+  THUMBNAIL_PROCESSING
+  METADATA_PROCESSING
+  UPLOADING
+  UPLOADED
+  SCHEDULED
+  PUBLISHED
+  FAILED
+  CANCELLED
+}
+
+enum JobStatus {
+  PENDING
+  QUEUED
+  RUNNING
+  PAUSED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum VideoVisibility {
+  PRIVATE
+  UNLISTED
+  PUBLIC
+}
+
+enum RecurrenceType {
+  ONCE
+  DAILY
+  WEEKLY
+  CUSTOM
+}
+
+enum AudioCategory {
+  TICKING
+  BACKGROUND_MUSIC
+  AMBIENT
+  BELL
+  CUSTOM
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(USER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  youtubeChannels       YouTubeChannel[]
+  timerTemplates        TimerTemplate[]
+  timerConfigurations   TimerConfiguration[]
+  batchJobs             BatchJob[]
+  renderJobs            RenderJob[]
+  videos                Video[]
+  thumbnails            Thumbnail[]
+  metadataEntries       Metadata[]
+  uploadJobs            UploadJob[]
+  scheduledPublications ScheduledPublication[]
+  audioAssets           AudioAsset[]
+  settings              ApplicationSettings?
+}
+
+model YouTubeChannel {
+  id                    String   @id @default(cuid())
+  userId                String
+  channelId             String
+  channelTitle          String
+  channelHandle         String?
+  thumbnailUrl          String?
+  subscriberCount       Int?
+  encryptedAccessToken  String
+  encryptedRefreshToken String
+  tokenExpiresAt        DateTime
+  scope                 String
+  isVerifiedProject     Boolean  @default(false)
+  quotaUsedToday        Int      @default(0)
+  status                String   @default("CONNECTED")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  uploadJobs            UploadJob[]
+  scheduledPublications ScheduledPublication[]
+
+  @@unique([userId, channelId])
+  @@index([userId])
+}
+
+model TimerTemplate {
+  id            String           @id @default(cuid())
+  userId        String?
+  name          String
+  description   String           @default("")
+  category      TemplateCategory
+  style         TimerStyle
+  customization Json
+  isSystem      Boolean          @default(false)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  user                User?                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timerConfigurations TimerConfiguration[]
+
+  @@index([category])
+  @@index([userId])
+}
+
+model TimerConfiguration {
+  id              String     @id @default(cuid())
+  userId          String
+  templateId      String?
+  name            String
+  description     String     @default("")
+  durationSeconds Int
+  style           TimerStyle @default(DIGITAL)
+  resolution      String     @default("1080p")
+  aspectRatio     String     @default("16:9")
+  fps             Int        @default(30)
+  customization   Json
+  audioSettings   Json
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  template   TimerTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  renderJobs RenderJob[]
+  videos     Video[]
+
+  @@index([userId, createdAt])
+}
+
+model BatchJob {
+  id             String    @id @default(cuid())
+  userId         String
+  name           String
+  status         JobStatus @default(PENDING)
+  totalItems     Int       @default(0)
+  completedItems Int       @default(0)
+  failedItems    Int       @default(0)
+  concurrency    Int       @default(2)
+  sourceType     String    @default("MANUAL")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  renderJobs RenderJob[]
+
+  @@index([userId, status])
+}
+
+model RenderJob {
+  id            String    @id @default(cuid())
+  userId        String
+  timerConfigId String
+  batchJobId    String?
+  status        JobStatus @default(PENDING)
+  strategy      String    @default("REMOTION")
+  progress      Float     @default(0)
+  currentFrame  Int       @default(0)
+  totalFrames   Int       @default(0)
+  fps           Int       @default(30)
+  resolution    String    @default("1080p")
+  aspectRatio   String    @default("16:9")
+  bitrateKbps   Int       @default(8000)
+  workerId      String?
+  errorMessage  String?
+  retryCount    Int       @default(0)
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timerConfig TimerConfiguration @relation(fields: [timerConfigId], references: [id], onDelete: Cascade)
+  batchJob    BatchJob?          @relation(fields: [batchJobId], references: [id], onDelete: SetNull)
+  video       Video?
+
+  @@index([userId, status])
+  @@index([batchJobId])
+}
+
+model Video {
+  id              String         @id @default(cuid())
+  userId          String
+  renderJobId     String?        @unique
+  timerConfigId   String?
+  title           String
+  durationSeconds Int
+  resolution      String         @default("1080p")
+  aspectRatio     String         @default("16:9")
+  fps             Int            @default(30)
+  filePath        String
+  fileSizeBytes   BigInt         @default(0)
+  codec           String         @default("h264")
+  audioCodec      String?        @default("aac")
+  workflowStatus  WorkflowStatus @default(PENDING)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  renderJob             RenderJob?             @relation(fields: [renderJobId], references: [id], onDelete: SetNull)
+  timerConfig           TimerConfiguration?    @relation(fields: [timerConfigId], references: [id], onDelete: SetNull)
+  thumbnails            Thumbnail[]
+  metadata              Metadata?
+  uploadJobs            UploadJob[]
+  scheduledPublications ScheduledPublication[]
+
+  @@index([userId, workflowStatus])
+  @@index([userId, createdAt])
+}
+
+model Thumbnail {
+  id           String   @id @default(cuid())
+  userId       String
+  videoId      String
+  templateName String   @default("modern-bold")
+  titleText    String
+  subtitleText String?
+  styleConfig  Json
+  filePath     String
+  width        Int      @default(1280)
+  height       Int      @default(720)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@index([videoId])
+}
+
+model Metadata {
+  id                 String   @id @default(cuid())
+  userId             String
+  videoId            String   @unique
+  title              String
+  description        String
+  tags               String[]
+  hashtags           String[]
+  categoryId         String   @default("22")
+  playlistSuggestion String?
+  aiGenerated        Boolean  @default(false)
+  modelUsed          String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+}
+
+model UploadJob {
+  id             String          @id @default(cuid())
+  userId         String
+  videoId        String
+  channelId      String
+  status         JobStatus       @default(PENDING)
+  progress       Float           @default(0)
+  bytesUploaded  BigInt          @default(0)
+  totalBytes     BigInt          @default(0)
+  youtubeVideoId String?
+  youtubeUrl     String?
+  visibility     VideoVisibility @default(PRIVATE)
+  errorMessage   String?
+  retryCount     Int             @default(0)
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video                Video                 @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  channel              YouTubeChannel        @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  scheduledPublication ScheduledPublication?
+
+  @@index([userId, status])
+  @@index([videoId])
+}
+
+model ScheduledPublication {
+  id           String          @id @default(cuid())
+  userId       String
+  videoId      String
+  channelId    String
+  uploadJobId  String?         @unique
+  scheduledAt  DateTime
+  timezone     String          @default("UTC")
+  recurrence   RecurrenceType  @default(ONCE)
+  intervalDays Int?
+  visibility   VideoVisibility @default(PUBLIC)
+  status       JobStatus       @default(PENDING)
+  publishedAt  DateTime?
+  errorMessage String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video     Video          @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  channel   YouTubeChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  uploadJob UploadJob?     @relation(fields: [uploadJobId], references: [id], onDelete: SetNull)
+
+  @@index([userId, scheduledAt])
+  @@index([status, scheduledAt])
+}
+
+model AudioAsset {
+  id              String        @id @default(cuid())
+  userId          String?
+  name            String
+  category        AudioCategory
+  filePath        String
+  durationSeconds Int           @default(0)
+  fileSizeBytes   Int           @default(0)
+  licenseInfo     String        @default("Royalty-Free Built-in")
+  isSystem        Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([category])
+}
+
+model ApplicationSettings {
+  id                 String          @id @default(cuid())
+  userId             String          @unique
+  defaultResolution  String          @default("1080p")
+  defaultFps         Int             @default(30)
+  defaultBitrateKbps Int             @default(8000)
+  defaultStyle       TimerStyle      @default(DIGITAL)
+  defaultAudioMode   String          @default("NONE")
+  defaultVisibility  VideoVisibility @default(PRIVATE)
+  publishingTimezone String          @default("UTC")
+  storagePath        String          @default("./storage")
+  renderConcurrency  Int             @default(2)
+  encryptedOpenAiKey String?
+  encryptedGeminiKey String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

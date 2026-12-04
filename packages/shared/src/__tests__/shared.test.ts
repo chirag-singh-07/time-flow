@@ -1,0 +1,75 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  calculateRemainingSeconds,
+  computeFrameTransforms,
+  computeTotalFrames,
+  decryptSecret,
+  encryptSecret,
+  formatCountdown,
+  getRenderDimensions,
+} from "../index.js";
+
+describe("shared deterministic timer math", () => {
+  it("computes exact frame counts for 10m, 1h, and 24h at 30fps", () => {
+    assert.equal(computeTotalFrames(600, 30), 18000);
+    assert.equal(computeTotalFrames(3600, 30), 108000);
+    assert.equal(computeTotalFrames(86400, 30), 2592000);
+  });
+
+  it("calculates deterministic remaining seconds without drift", () => {
+    assert.equal(calculateRemainingSeconds(600, 0, 30), 600);
+    assert.equal(calculateRemainingSeconds(600, 30, 30), 599);
+    assert.equal(calculateRemainingSeconds(600, 17999, 30), 1);
+    assert.equal(calculateRemainingSeconds(600, 18000, 30), 0);
+    assert.equal(calculateRemainingSeconds(86400, 2592000, 30), 0);
+  });
+
+  it("formats MM:SS and HH:MM:SS cleanly", () => {
+    assert.equal(formatCountdown(599).formatted, "09:59");
+    assert.equal(formatCountdown(3661).formatted, "01:01:01");
+    assert.equal(formatCountdown(59, true).formatted, "00:00:59");
+  });
+
+  it("computes render dimensions for 16:9, 9:16, and 1:1", () => {
+    assert.deepEqual(getRenderDimensions("1080p", "16:9"), { width: 1920, height: 1080 });
+    assert.deepEqual(getRenderDimensions("4K", "16:9"), { width: 3840, height: 2160 });
+    assert.deepEqual(getRenderDimensions("1080p", "9:16"), { width: 1080, height: 1920 });
+    assert.deepEqual(getRenderDimensions("1080p", "1:1"), { width: 1080, height: 1080 });
+  });
+
+  it("computes deterministic intro and ending frame transforms", () => {
+    const start = computeFrameTransforms({
+      durationSeconds: 60,
+      frameIndex: 0,
+      fps: 30,
+      animationStyle: "PULSE",
+      introAnimation: "SCALE",
+      endingAnimation: "FLASH",
+    });
+    assert.equal(start.opacity, 0);
+    assert.equal(start.scale, 0.84);
+
+    const mid = computeFrameTransforms({
+      durationSeconds: 60,
+      frameIndex: 900,
+      fps: 30,
+      animationStyle: "NONE",
+      introAnimation: "SCALE",
+      endingAnimation: "FLASH",
+    });
+    assert.equal(mid.opacity, 1);
+    assert.equal(mid.scale, 1);
+    assert.equal(mid.flashOpacity, 0);
+  });
+});
+
+describe("shared secret encryption", () => {
+  it("round-trips encrypted OAuth tokens with AES-256-GCM", () => {
+    const key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const token = "ya29.a0AfH6SMBx-secret-oauth-token";
+    const encrypted = encryptSecret(token, key);
+    assert.notEqual(encrypted, token);
+    assert.equal(decryptSecret(encrypted, key), token);
+  });
+});
