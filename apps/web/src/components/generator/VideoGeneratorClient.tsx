@@ -547,7 +547,15 @@ export function VideoGeneratorClient({
                               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white hover:bg-indigo-500"
                             >
                               <Download className="h-3 w-3" />
-                              <span>Download MP4</span>
+                              <span>MP4</span>
+                            </a>
+                            <a
+                              href={`/api/videos/${job.video.id}/bundle`}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-3 text-xs font-medium text-indigo-200 hover:bg-indigo-500/25"
+                              title="Download MP4 + Thumbnail + Metadata ZIP"
+                            >
+                              <Download className="h-3 w-3" />
+                              <span>Bundle (.zip)</span>
                             </a>
                           </>
                         )}

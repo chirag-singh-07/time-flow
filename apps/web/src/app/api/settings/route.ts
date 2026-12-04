@@ -5,8 +5,10 @@ import { applicationSettingsSchema, encryptSecret } from "@timeflow/shared";
 import { getSession } from "@/lib/auth";
 
 const settingsPatchSchema = applicationSettingsSchema.partial().extend({
+  nvidiaApiKey: z.string().trim().max(300).optional(),
   openAiApiKey: z.string().trim().max(300).optional(),
   geminiApiKey: z.string().trim().max(300).optional(),
+  clearNvidiaKey: z.boolean().optional(),
   clearOpenAiKey: z.boolean().optional(),
   clearGeminiKey: z.boolean().optional(),
 });
@@ -22,6 +24,7 @@ function formatPublicSettings(s: {
   publishingTimezone: string;
   storagePath: string;
   renderConcurrency: number;
+  encryptedNvidiaKey: string | null;
   encryptedOpenAiKey: string | null;
   encryptedGeminiKey: string | null;
   updatedAt: Date;
@@ -37,6 +40,7 @@ function formatPublicSettings(s: {
     publishingTimezone: s.publishingTimezone,
     storagePath: s.storagePath,
     renderConcurrency: s.renderConcurrency,
+    hasNvidiaKey: Boolean(s.encryptedNvidiaKey || process.env.NVIDIA_API_KEY),
     hasOpenAiKey: Boolean(s.encryptedOpenAiKey || process.env.OPENAI_API_KEY),
     hasGeminiKey: Boolean(s.encryptedGeminiKey || process.env.GEMINI_API_KEY),
     updatedAt: s.updatedAt,
@@ -74,8 +78,10 @@ export async function PATCH(request: Request) {
   }
 
   const {
+    nvidiaApiKey,
     openAiApiKey,
     geminiApiKey,
+    clearNvidiaKey,
     clearOpenAiKey,
     clearGeminiKey,
     ...baseSettings
@@ -83,9 +89,16 @@ export async function PATCH(request: Request) {
 
   const encKey = process.env.ENCRYPTION_KEY || "";
   const extraData: {
+    encryptedNvidiaKey?: string | null;
     encryptedOpenAiKey?: string | null;
     encryptedGeminiKey?: string | null;
   } = {};
+
+  if (clearNvidiaKey) {
+    extraData.encryptedNvidiaKey = null;
+  } else if (nvidiaApiKey) {
+    extraData.encryptedNvidiaKey = encryptSecret(nvidiaApiKey, encKey);
+  }
 
   if (clearOpenAiKey) {
     extraData.encryptedOpenAiKey = null;

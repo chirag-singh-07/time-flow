@@ -25,12 +25,14 @@ interface SettingsState {
   publishingTimezone: string;
   storagePath: string;
   renderConcurrency: number;
+  hasNvidiaKey?: boolean;
   hasOpenAiKey?: boolean;
   hasGeminiKey?: boolean;
 }
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<SettingsState | null>(null);
+  const [nvidiaApiKey, setNvidiaApiKey] = useState("");
   const [openAiApiKey, setOpenAiApiKey] = useState("");
   const [geminiApiKey, setGeminiApiKey] = useState("");
   const [saving, setSaving] = useState(false);
@@ -51,6 +53,7 @@ export default function SettingsPage() {
     setSavedBanner(false);
     try {
       const payload: Record<string, unknown> = { ...settings };
+      if (nvidiaApiKey.trim()) payload.nvidiaApiKey = nvidiaApiKey.trim();
       if (openAiApiKey.trim()) payload.openAiApiKey = openAiApiKey.trim();
       if (geminiApiKey.trim()) payload.geminiApiKey = geminiApiKey.trim();
 
@@ -62,6 +65,7 @@ export default function SettingsPage() {
       if (res.ok) {
         const data = await res.json();
         setSettings(data.settings);
+        setNvidiaApiKey("");
         setOpenAiApiKey("");
         setGeminiApiKey("");
         setSavedBanner(true);
@@ -242,7 +246,19 @@ export default function SettingsPage() {
                 Keys are encrypted with AES-256-GCM in PostgreSQL and never exposed to the browser.
               </CardDescription>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label>
+                  NVIDIA NIM API Key (Nemotron-3.5-Rerank-1B){" "}
+                  {settings.hasNvidiaKey ? "(Configured)" : "(Recommended)"}
+                </Label>
+                <Input
+                  type="password"
+                  value={nvidiaApiKey}
+                  onChange={(e) => setNvidiaApiKey(e.target.value)}
+                  placeholder={settings.hasNvidiaKey ? "•••••••• (leave blank to keep)" : "nvapi-..."}
+                />
+              </div>
               <div className="space-y-1.5">
                 <Label>
                   OpenAI API Key {settings.hasOpenAiKey ? "(Configured)" : "(Optional)"}

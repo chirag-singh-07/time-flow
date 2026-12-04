@@ -1,0 +1,106 @@
+================================================================================
+TIMEFLOW STUDIO — YOUTUBE CHANNEL CONNECTION GUIDE (GOOGLE OAUTH 2.0)
+================================================================================
+
+This guide explains how to connect your YouTube channel to TimeFlow Studio
+using the official YouTube Data API v3 and Google OAuth 2.0.
+
+TimeFlow Studio NEVER asks for your Google password and encrypts all OAuth
+access/refresh tokens at rest using AES-256-GCM.
+
+--------------------------------------------------------------------------------
+STEP 1: Create a Google Cloud Project
+--------------------------------------------------------------------------------
+1. Open Google Cloud Console: https://console.cloud.google.com/
+2. Click the project selector at the top -> "New Project".
+3. Name it "TimeFlow Studio" and click "Create".
+4. Make sure the new project is selected in the top bar.
+
+--------------------------------------------------------------------------------
+STEP 2: Enable YouTube Data API v3
+--------------------------------------------------------------------------------
+1. In the left menu, go to: APIs & Services -> Library
+2. Search for: YouTube Data API v3
+3. Click "YouTube Data API v3" and click "Enable".
+
+--------------------------------------------------------------------------------
+STEP 3: Configure the OAuth Consent Screen
+--------------------------------------------------------------------------------
+1. Go to: APIs & Services -> OAuth consent screen
+   (or Google Auth Platform -> Overview / Branding / Audience).
+2. Choose User Type: "External" -> Click "Create".
+3. Fill in:
+   - App name: TimeFlow Studio
+   - User support email: your email
+   - Developer contact email: your email
+4. Click "Save and Continue".
+5. On the Scopes screen, click "Add or Remove Scopes" and select:
+   - https://www.googleapis.com/auth/youtube.upload
+   - https://www.googleapis.com/auth/youtube.readonly
+   - https://www.googleapis.com/auth/youtube
+6. On the Test Users screen (while app status is Testing):
+   - Click "+ Add Users"
+   - Add the Google account email that owns your YouTube channel!
+   (Without adding yourself as a Test User, Google will block sign-in with
+   "Access blocked: app has not completed Google verification".)
+
+--------------------------------------------------------------------------------
+STEP 4: Create OAuth 2.0 Client Credentials
+--------------------------------------------------------------------------------
+1. Go to: APIs & Services -> Credentials
+2. Click "+ Create Credentials" -> "OAuth client ID"
+3. Application type: "Web application"
+4. Name: "TimeFlow Studio Web"
+5. Under "Authorized JavaScript origins", add:
+   - http://localhost:3000
+   (and your production domain if deployed, e.g. https://studio.yourdomain.com)
+6. Under "Authorized redirect URIs", add EXACTLY:
+   - http://localhost:3000/api/youtube/callback
+   (and https://studio.yourdomain.com/api/youtube/callback for production)
+7. Click "Create".
+8. Copy your:
+   - Client ID
+   - Client Secret
+
+--------------------------------------------------------------------------------
+STEP 5: Add Credentials to TimeFlow Studio (.env)
+--------------------------------------------------------------------------------
+Open your root `.env` file (and sync to `apps/web/.env` & `packages/db/.env`
+by running `node scripts/setup-env.mjs`) and fill in:
+
+  GOOGLE_CLIENT_ID="your-client-id.apps.googleusercontent.com"
+  GOOGLE_CLIENT_SECRET="your-client-secret"
+  GOOGLE_REDIRECT_URI="http://localhost:3000/api/youtube/callback"
+
+(Optional) To enable NVIDIA Nemotron-3.5-Rerank-1B metadata ranking:
+  NVIDIA_API_KEY="nvapi-..."
+  (Or paste it securely in the TimeFlow Studio Settings page.)
+
+Restart your Next.js server and worker (`npm run dev:all`).
+
+--------------------------------------------------------------------------------
+STEP 6: Connect Your Channel in TimeFlow Studio
+--------------------------------------------------------------------------------
+1. Sign in to TimeFlow Studio (`http://localhost:3000`).
+2. Open "YouTube Channels" in the sidebar (`/channels`).
+3. Verify "Server OAuth Configuration: Configured" is green.
+4. Click "Connect YouTube Channel".
+5. Sign in with your Google account and grant YouTube permissions.
+6. You will be redirected back to `/channels` with your channel connected.
+
+--------------------------------------------------------------------------------
+IMPORTANT: QUOTAS & UNVERIFIED PROJECT RESTRICTIONS
+--------------------------------------------------------------------------------
+1. Daily API Quota:
+   - Default Google Cloud YouTube Data API v3 quota is 10,000 units/day.
+   - 1 video upload (`videos.insert`) costs 1,600 units (~6 videos/day).
+   - 1 custom thumbnail (`thumbnails.set`) costs 50 units.
+2. Unverified Project Visibility Lock:
+   - Any Google Cloud project created after July 28, 2020 that has not
+     completed YouTube API Services Compliance Audit will have all uploaded
+     videos locked to PRIVATE by YouTube, regardless of requested visibility.
+   - You can still download any video + thumbnail + metadata as a .zip bundle
+     from Video Library (`/library`) or Video Generator (`/generator`) for
+     manual upload at any time, or submit your project for YouTube audit to
+     enable Public/Unlisted/Scheduled automated releases.
+================================================================================

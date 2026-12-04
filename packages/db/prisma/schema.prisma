@@ -376,6 +376,7 @@ model ApplicationSettings {
   renderConcurrency  Int             @default(2)
   encryptedOpenAiKey String?
   encryptedGeminiKey String?
+  encryptedNvidiaKey String?
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
 

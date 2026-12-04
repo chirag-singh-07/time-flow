@@ -42,7 +42,9 @@ export function MetadataStudioClient({
 
   const [selectedVideoId, setSelectedVideoId] = useState(firstVideo?.id ?? "");
   const [themeHint, setThemeHint] = useState("");
-  const [provider, setProvider] = useState<"AUTO" | "RULE_BASED" | "OPENAI" | "GEMINI">("AUTO");
+  const [provider, setProvider] = useState<
+    "AUTO" | "NVIDIA" | "RULE_BASED" | "OPENAI" | "GEMINI"
+  >("AUTO");
   const [titleSuggestions, setTitleSuggestions] = useState<string[]>([]);
 
   const [title, setTitle] = useState(firstVideo?.metadata?.title ?? firstVideo?.title ?? "");
@@ -237,7 +239,8 @@ export function MetadataStudioClient({
                   value={provider}
                   onChange={(e) => setProvider(e.target.value as typeof provider)}
                 >
-                  <option value="AUTO">Auto (AI key if configured, else Rule-Based)</option>
+                  <option value="AUTO">Auto (NVIDIA Nemotron / AI if configured, else Rule-Based)</option>
+                  <option value="NVIDIA">NVIDIA NIM (nvidia/nemotron-3.5-rerank-1b)</option>
                   <option value="RULE_BASED">Built-in Rule-Based SEO</option>
                   <option value="OPENAI">OpenAI (gpt-4o-mini)</option>
                   <option value="GEMINI">Google Gemini (gemini-2.0-flash)</option>

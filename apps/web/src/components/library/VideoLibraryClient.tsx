@@ -218,6 +218,14 @@ export function VideoLibraryClient({
                       <Download className="h-3.5 w-3.5" />
                       <span>MP4</span>
                     </a>
+                    <a
+                      href={`/api/videos/${video.id}/bundle`}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-2.5 text-xs font-medium text-indigo-200 hover:bg-indigo-500/25"
+                      title="Download MP4 + Thumbnail + Metadata ZIP"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Bundle (.zip)</span>
+                    </a>
                     <Button
                       size="icon"
                       variant="ghost"

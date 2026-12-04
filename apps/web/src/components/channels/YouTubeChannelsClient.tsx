@@ -166,7 +166,8 @@ export function YouTubeChannelsClient({
                 Set <code className="text-white">GOOGLE_CLIENT_ID</code>,{" "}
                 <code className="text-white">GOOGLE_CLIENT_SECRET</code>, and{" "}
                 <code className="text-white">GOOGLE_REDIRECT_URI</code> in your server{" "}
-                <code className="text-white">.env</code>, enable the YouTube Data API v3 in Google Cloud Console, and restart the server.
+                <code className="text-white">.env</code>, enable the YouTube Data API v3 in Google Cloud Console, and restart the server. See{" "}
+                <code className="text-white">YOUTUBE_SETUP_GUIDE.txt</code> in the repository root for step-by-step instructions.
               </p>
             </div>
           )}

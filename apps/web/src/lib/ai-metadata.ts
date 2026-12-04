@@ -1,24 +1,43 @@
+import fs from "node:fs";
+import fsp from "node:fs/promises";
 import { prisma } from "@timeflow/db";
 import {
+  buildCandidateMetadataPool,
   buildRuleBasedMetadataSuggestions,
   decryptSecret,
   formatHumanDurationLabel,
   type MetadataGenerationResult,
 } from "@timeflow/shared";
 
+const NVIDIA_RERANK_ENDPOINT =
+  "https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-rerank-1b/reranking";
+
 async function resolveProviderKeys(userId: string): Promise<{
+  nvidiaKey: string | null;
   openAiKey: string | null;
   geminiKey: string | null;
 }> {
   const settings = await prisma.applicationSettings.findUnique({
     where: { userId },
-    select: { encryptedOpenAiKey: true, encryptedGeminiKey: true },
+    select: {
+      encryptedNvidiaKey: true,
+      encryptedOpenAiKey: true,
+      encryptedGeminiKey: true,
+    },
   });
   const encSecret = process.env.ENCRYPTION_KEY || "";
 
+  let nvidiaKey = process.env.NVIDIA_API_KEY || null;
   let openAiKey = process.env.OPENAI_API_KEY || null;
   let geminiKey = process.env.GEMINI_API_KEY || null;
 
+  if (!nvidiaKey && settings?.encryptedNvidiaKey && encSecret.length >= 16) {
+    try {
+      nvidiaKey = decryptSecret(settings.encryptedNvidiaKey, encSecret);
+    } catch {
+      nvidiaKey = null;
+    }
+  }
   if (!openAiKey && settings?.encryptedOpenAiKey && encSecret.length >= 16) {
     try {
       openAiKey = decryptSecret(settings.encryptedOpenAiKey, encSecret);
@@ -34,7 +53,7 @@ async function resolveProviderKeys(userId: string): Promise<{
     }
   }
 
-  return { openAiKey, geminiKey };
+  return { nvidiaKey, openAiKey, geminiKey };
 }
 
 function buildPrompt(input: {
@@ -56,6 +75,101 @@ function buildPrompt(input: {
   "categoryId": "27",
   "playlistSuggestion": string
 }`;
+}
+
+export async function callNvidiaNemotronRerank(params: {
+  apiKey: string;
+  queryText: string;
+  passages: Array<{ text: string; image?: string }>;
+}): Promise<Array<{ index: number; logit: number }>> {
+  const res = await fetch(NVIDIA_RERANK_ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${params.apiKey}`,
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      model: "nvidia/nemotron-3.5-rerank-1b",
+      query: { text: params.queryText },
+      passages: params.passages,
+      truncate: "END",
+    }),
+  });
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => "");
+    throw new Error(`NVIDIA Rerank API returned ${res.status}: ${errBody.slice(0, 250)}`);
+  }
+
+  const data = (await res.json()) as {
+    rankings?: Array<{ index: number; logit: number }>;
+  };
+  if (!Array.isArray(data.rankings) || data.rankings.length === 0) {
+    throw new Error("NVIDIA Rerank API returned empty rankings");
+  }
+  return [...data.rankings].sort((a, b) => b.logit - a.logit);
+}
+
+async function generateWithNvidiaRerank(input: {
+  apiKey: string;
+  durationSeconds: number;
+  style: string;
+  resolution: string;
+  themeHint?: string;
+  thumbnailAbsPath?: string | null;
+}): Promise<MetadataGenerationResult> {
+  const fallback = buildRuleBasedMetadataSuggestions(input);
+  const { naturalPhrase } = formatHumanDurationLabel(input.durationSeconds);
+  const pool = buildCandidateMetadataPool(input);
+
+  let thumbnailDataUrl: string | undefined;
+  if (input.thumbnailAbsPath && fs.existsSync(input.thumbnailAbsPath)) {
+    try {
+      const buf = await fsp.readFile(input.thumbnailAbsPath);
+      if (buf.length < 2 * 1024 * 1024) {
+        thumbnailDataUrl = `data:image/png;base64,${buf.toString("base64")}`;
+      }
+    } catch {
+      thumbnailDataUrl = undefined;
+    }
+  }
+
+  const queryText = `High-clarity natural YouTube search title and description for a ${naturalPhrase} ${
+    input.themeHint ? `${input.themeHint} ` : ""
+  }countdown timer video in ${input.resolution} (${input.style.toLowerCase()} style)`;
+
+  const titleRankings = await callNvidiaNemotronRerank({
+    apiKey: input.apiKey,
+    queryText,
+    passages: pool.candidateTitles.map((t) => ({
+      text: t,
+      ...(thumbnailDataUrl ? { image: thumbnailDataUrl } : {}),
+    })),
+  });
+
+  const descRankings = await callNvidiaNemotronRerank({
+    apiKey: input.apiKey,
+    queryText,
+    passages: pool.candidateDescriptions.map((d) => ({ text: d })),
+  });
+
+  const rankedTitles = titleRankings
+    .map((r) => pool.candidateTitles[r.index])
+    .filter((t): t is string => Boolean(t));
+
+  const bestDescription =
+    pool.candidateDescriptions[descRankings[0]?.index ?? 0] ?? fallback.description;
+
+  return {
+    ...fallback,
+    titleSuggestions:
+      rankedTitles.length > 0 ? rankedTitles.slice(0, 5) : fallback.titleSuggestions,
+    title: rankedTitles[0] ?? fallback.title,
+    description: bestDescription,
+    aiGenerated: true,
+    modelUsed: "nvidia/nemotron-3.5-rerank-1b",
+  };
 }
 
 async function callOpenAi(
@@ -117,8 +231,9 @@ export async function generateVideoMetadata(input: {
   style: string;
   resolution: string;
   themeHint?: string;
+  thumbnailAbsPath?: string | null;
   useAi: boolean;
-  provider: "AUTO" | "OPENAI" | "GEMINI" | "RULE_BASED";
+  provider: "AUTO" | "NVIDIA" | "OPENAI" | "GEMINI" | "RULE_BASED";
 }): Promise<MetadataGenerationResult> {
   const fallback = buildRuleBasedMetadataSuggestions(input);
 
@@ -126,10 +241,21 @@ export async function generateVideoMetadata(input: {
     return fallback;
   }
 
-  const { openAiKey, geminiKey } = await resolveProviderKeys(input.userId);
+  const { nvidiaKey, openAiKey, geminiKey } = await resolveProviderKeys(input.userId);
   const prompt = buildPrompt(input);
 
   try {
+    if ((input.provider === "NVIDIA" || input.provider === "AUTO") && nvidiaKey) {
+      return await generateWithNvidiaRerank({
+        apiKey: nvidiaKey,
+        durationSeconds: input.durationSeconds,
+        style: input.style,
+        resolution: input.resolution,
+        themeHint: input.themeHint,
+        thumbnailAbsPath: input.thumbnailAbsPath,
+      });
+    }
+
     let aiResult: Partial<MetadataGenerationResult> | null = null;
     let modelUsed = fallback.modelUsed;
 

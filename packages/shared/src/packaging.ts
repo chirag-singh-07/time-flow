@@ -83,7 +83,9 @@ export const generateMetadataRequestSchema = z.object({
   videoId: z.string().min(1, "Video ID is required"),
   themeHint: z.string().trim().max(120).optional().default(""),
   useAi: z.boolean().default(false),
-  provider: z.enum(["AUTO", "OPENAI", "GEMINI", "RULE_BASED"]).default("AUTO"),
+  provider: z
+    .enum(["AUTO", "NVIDIA", "OPENAI", "GEMINI", "RULE_BASED"])
+    .default("AUTO"),
 });
 
 export const saveMetadataSchema = z.object({
@@ -348,5 +350,71 @@ export function buildRuleBasedMetadataSuggestions(input: {
     playlistSuggestion,
     aiGenerated: false,
     modelUsed: "rule-based-seo-v1",
+  };
+}
+
+export function buildCandidateMetadataPool(input: {
+  durationSeconds: number;
+  style: string;
+  resolution: string;
+  themeHint?: string;
+}) {
+  const { shortUpper, naturalPhrase } = formatHumanDurationLabel(input.durationSeconds);
+  const clockFormatted = formatCountdown(input.durationSeconds).formatted;
+  const styleLabel = input.style.replace(/_/g, " ").toLowerCase();
+  const theme = input.themeHint?.trim();
+
+  const titleCase = (s: string) =>
+    s
+      .split(" ")
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+      .join(" ");
+
+  const humanUpperTitle = titleCase(shortUpper);
+  const resTag = input.resolution === "4K" ? "4K UHD" : "Full HD";
+
+  const candidateTitles = [
+    ...(theme
+      ? [
+          `${humanUpperTitle} ${theme} Countdown Timer | ${resTag}`,
+          `${humanUpperTitle} Timer for ${theme} (${clockFormatted}) — Clean Clock`,
+          `Silent ${humanUpperTitle} ${theme} Timer | No Music Countdown`,
+        ]
+      : []),
+    `${humanUpperTitle} Countdown Timer | ${titleCase(styleLabel)} Clock | ${resTag}`,
+    `${humanUpperTitle} Timer (${clockFormatted}) — Full Screen Countdown`,
+    `Silent ${humanUpperTitle} Focus Timer | Deep Work & Study Clock`,
+    `${humanUpperTitle} Pomodoro & Study Countdown | Minimal Dark Screen`,
+    `${humanUpperTitle} Visual Countdown Clock for Classroom, Work & Events`,
+    `${humanUpperTitle} Ambient Productivity Timer | ${resTag} ${titleCase(styleLabel)}`,
+  ];
+
+  const candidateDescriptions = [
+    [
+      `Use this ${naturalPhrase} countdown timer (${clockFormatted}) in ${resTag} for ${
+        theme || "study sessions, deep work, productivity blocks, workouts, and live events"
+      }.`,
+      "",
+      `Features:`,
+      `- Exact ${clockFormatted} frame-accurate countdown`,
+      `- Crisp ${resTag} ${styleLabel} visual design`,
+      `- Clean full-screen layout with zero distractions`,
+    ].join("\n"),
+    [
+      `Stay focused with this ${naturalPhrase} ${styleLabel} countdown clock (${clockFormatted}).`,
+      `Designed in ${resTag} for ${
+        theme || "pomodoro sessions, classroom timing, presentations, and focused work"
+      }.`,
+    ].join("\n\n"),
+    [
+      `A clean ${naturalPhrase} timer video (${clockFormatted}) rendered in ${resTag}.`,
+      `Ideal for ${theme || "silent study rooms, desk setups, fitness intervals, and stream countdowns"}.`,
+    ].join("\n\n"),
+  ];
+
+  return {
+    candidateTitles: Array.from(new Set(candidateTitles)),
+    candidateDescriptions,
   };
 }
