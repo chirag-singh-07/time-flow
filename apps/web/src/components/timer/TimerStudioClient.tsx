@@ -1,7 +1,10 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
+  Bell,
+  BookmarkPlus,
   Check,
   Expand,
   Pause,
@@ -10,6 +13,7 @@ import {
   Save,
   Shrink,
   Trash2,
+  Upload,
   Volume2,
 } from "lucide-react";
 import {
@@ -19,8 +23,10 @@ import {
   DURATION_PRESETS,
   FPS_OPTIONS,
   RESOLUTION_PRESETS,
+  TEMPLATE_CATEGORIES,
   TIMER_STYLES,
   TIMER_STYLE_LABELS,
+  calculateRemainingSeconds,
   computeTotalFrames,
   formatCountdown,
   getRenderDimensions,
@@ -29,9 +35,11 @@ import {
   type AudioSettings,
   type FpsOption,
   type ResolutionPreset,
+  type TemplateCategory,
   type TimerCustomization,
   type TimerStyle,
 } from "@timeflow/shared";
+import { TimerAudioPreview } from "@/lib/audio-preview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -66,22 +74,47 @@ export interface TemplateRecord {
   isSystem: boolean;
 }
 
+export interface AudioAssetRecord {
+  id: string;
+  name: string;
+  category: string;
+  fileSizeBytes: number;
+  isSystem: boolean;
+}
+
 export function TimerStudioClient({
   initialTimers,
-  templates,
+  templates: initialTemplates,
+  initialAudioAssets,
+  initialTemplateId,
 }: {
   initialTimers: SavedTimerRecord[];
   templates: TemplateRecord[];
+  initialAudioAssets: AudioAssetRecord[];
+  initialTemplateId?: string | null;
 }) {
+  const matchedTemplate = initialTemplateId
+    ? initialTemplates.find((t) => t.id === initialTemplateId) ?? null
+    : null;
+
   const [savedTimers, setSavedTimers] = useState<SavedTimerRecord[]>(initialTimers);
+  const [templates, setTemplates] = useState<TemplateRecord[]>(initialTemplates);
+  const [audioAssets, setAudioAssets] = useState<AudioAssetRecord[]>(initialAudioAssets);
+
   const [activeTimerId, setActiveTimerId] = useState<string | null>(
-    initialTimers[0]?.id ?? null
+    matchedTemplate ? null : initialTimers[0]?.id ?? null
   );
-  const [name, setName] = useState(initialTimers[0]?.name ?? "10m Focus Countdown");
+  const [name, setName] = useState(
+    matchedTemplate
+      ? `${matchedTemplate.name} Timer`
+      : initialTimers[0]?.name ?? "10m Focus Countdown"
+  );
   const [durationSeconds, setDurationSeconds] = useState(
-    initialTimers[0]?.durationSeconds ?? 600
+    matchedTemplate ? 600 : initialTimers[0]?.durationSeconds ?? 600
   );
-  const [style, setStyle] = useState<TimerStyle>(initialTimers[0]?.style ?? "CIRCULAR");
+  const [style, setStyle] = useState<TimerStyle>(
+    matchedTemplate?.style ?? initialTimers[0]?.style ?? "CIRCULAR"
+  );
   const [resolution, setResolution] = useState<ResolutionPreset>(
     initialTimers[0]?.resolution ?? "1080p"
   );
@@ -91,9 +124,10 @@ export function TimerStudioClient({
   const [fps, setFps] = useState<FpsOption>(
     (initialTimers[0]?.fps as FpsOption) ?? 30
   );
-  const [customization, setCustomization] = useState<TimerCustomization>(
-    initialTimers[0]?.customization ?? DEFAULT_TIMER_CUSTOMIZATION
-  );
+  const [customization, setCustomization] = useState<TimerCustomization>({
+    ...DEFAULT_TIMER_CUSTOMIZATION,
+    ...(matchedTemplate?.customization ?? initialTimers[0]?.customization ?? {}),
+  });
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(
     initialTimers[0]?.audioSettings ?? {
       mode: "NONE",
@@ -101,19 +135,29 @@ export function TimerStudioClient({
       fadeInSeconds: 1,
       fadeOutSeconds: 2,
       bellAtEnd: true,
+      assetId: null,
     }
   );
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
-    initialTimers[0]?.templateId ?? null
+    matchedTemplate?.id ?? initialTimers[0]?.templateId ?? null
   );
 
-  // Playback state (deterministic frame clock)
+  // Playback & audio preview
   const [playing, setPlaying] = useState(false);
   const [frameIndex, setFrameIndex] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [uploadingAudio, setUploadingAudio] = useState(false);
+  const [showSaveTemplate, setShowSaveTemplate] = useState(false);
+  const [tplName, setTplName] = useState("");
+  const [tplCategory, setTplCategory] = useState<TemplateCategory>("MINIMAL");
+  const [statusMessage, setStatusMessage] = useState<string | null>(
+    matchedTemplate ? `Loaded template "${matchedTemplate.name}"` : null
+  );
+
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
+  const audioEngineRef = useRef<TimerAudioPreview | null>(null);
+  const audioFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const totalFrames = useMemo(
     () => computeTotalFrames(durationSeconds, fps),
@@ -124,6 +168,37 @@ export function TimerStudioClient({
     () => getRenderDimensions(resolution, aspectRatio),
     [resolution, aspectRatio]
   );
+
+  useEffect(() => {
+    audioEngineRef.current = new TimerAudioPreview();
+    return () => {
+      audioEngineRef.current?.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    const engine = audioEngineRef.current;
+    if (!engine) return;
+    if (playing) {
+      const customUrl = audioSettings.assetId
+        ? `/api/audio/file/${audioSettings.assetId}`
+        : null;
+      engine.start(audioSettings.mode, audioSettings.volume, customUrl);
+    } else {
+      engine.stop();
+    }
+  }, [playing, audioSettings.mode, audioSettings.volume, audioSettings.assetId]);
+
+  useEffect(() => {
+    if (!playing) return;
+    const rem = calculateRemainingSeconds(durationSeconds, frameIndex, fps);
+    audioEngineRef.current?.onSecondChange(
+      rem,
+      audioSettings.mode,
+      audioSettings.volume,
+      audioSettings.bellAtEnd
+    );
+  }, [playing, frameIndex, durationSeconds, fps, audioSettings]);
 
   useEffect(() => {
     if (!playing) return;
@@ -253,10 +328,62 @@ export function TimerStudioClient({
         return [saved, ...prev];
       });
       setStatusMessage(
-        isUpdate ? `Updated "${saved.name}" in PostgreSQL` : `Saved "${saved.name}" to PostgreSQL`
+        isUpdate ? `Updated "${saved.name}"` : `Saved "${saved.name}"`
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSaveAsTemplate(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/templates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: tplName.trim(),
+        description: `Custom ${style} timer template`,
+        category: tplCategory,
+        style,
+        customization,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data.template) {
+      setTemplates((prev) => [data.template, ...prev]);
+      setSelectedTemplateId(data.template.id);
+      setTplName("");
+      setShowSaveTemplate(false);
+      setStatusMessage(`Saved template "${data.template.name}"`);
+    } else {
+      setStatusMessage(data.error ?? "Failed to save template");
+    }
+  }
+
+  async function handleAudioUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingAudio(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("name", file.name);
+      const res = await fetch("/api/audio", { method: "POST", body: formData });
+      const data = await res.json();
+      if (res.ok && data.asset) {
+        setAudioAssets((prev) => [data.asset, ...prev]);
+        setAudioSettings((prev) => ({
+          ...prev,
+          mode: "CUSTOM",
+          assetId: data.asset.id,
+        }));
+        setStatusMessage(`Uploaded audio "${data.asset.name}"`);
+      } else {
+        setStatusMessage(data.error ?? "Audio upload failed");
+      }
+    } finally {
+      setUploadingAudio(false);
+      if (audioFileInputRef.current) audioFileInputRef.current.value = "";
     }
   }
 
@@ -283,7 +410,7 @@ export function TimerStudioClient({
             Timer Studio
           </h1>
           <p className="text-sm text-slate-400">
-            Design deterministic countdown timers with live preview and persist configurations to PostgreSQL.
+            Design deterministic countdown timers with live preview, Web Audio synthesis, and template persistence.
           </p>
         </div>
 
@@ -294,6 +421,13 @@ export function TimerStudioClient({
               {statusMessage}
             </Badge>
           )}
+          <Button
+            variant="outline"
+            onClick={() => setShowSaveTemplate((v) => !v)}
+          >
+            <BookmarkPlus className="h-4 w-4" />
+            <span>Save as Template</span>
+          </Button>
           <Button
             variant="secondary"
             onClick={() => handleSave(true)}
@@ -308,9 +442,53 @@ export function TimerStudioClient({
         </div>
       </div>
 
+      {/* Save as Reusable Template Drawer */}
+      {showSaveTemplate && (
+        <Card className="border-indigo-500/40">
+          <CardHeader className="pb-3">
+            <CardTitle>Save Current Design as Reusable Template</CardTitle>
+            <CardDescription>
+              Saved templates appear in the Design Template Library for future single & batch jobs.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSaveAsTemplate} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Input
+                required
+                value={tplName}
+                onChange={(e) => setTplName(e.target.value)}
+                placeholder="Template name (e.g. Midnight Cyber)"
+              />
+              <Select
+                value={tplCategory}
+                onChange={(e) => setTplCategory(e.target.value as TemplateCategory)}
+              >
+                {TEMPLATE_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
+              <div className="flex gap-2">
+                <Button type="submit" className="flex-1">
+                  Save Template
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setShowSaveTemplate(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Main Studio Grid */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Left: Live Preview & Saved Configurations */}
+        {/* Left: Live Preview, Quick Templates, Saved Configs */}
         <div className="xl:col-span-7 space-y-5">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-3">
@@ -366,7 +544,6 @@ export function TimerStudioClient({
                 />
               </div>
 
-              {/* Timeline scrubber */}
               <div className="space-y-1.5">
                 <div className="flex justify-between text-[11px] text-slate-400 tabular-nums">
                   <span>Frame {frameIndex.toLocaleString()}</span>
@@ -387,20 +564,25 @@ export function TimerStudioClient({
             </CardContent>
           </Card>
 
-          {/* Template Quick Presets */}
+          {/* Quick Templates */}
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle>Design Templates</CardTitle>
-              <CardDescription>Apply a studio preset as your starting look</CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between pb-3">
+              <div>
+                <CardTitle>Design Templates ({templates.length})</CardTitle>
+                <CardDescription>Apply any preset or browse the full library</CardDescription>
+              </div>
+              <Link href="/templates" className="text-xs text-indigo-400 hover:text-indigo-300">
+                Open Library
+              </Link>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 max-h-56 overflow-y-auto pr-1">
                 {templates.map((tpl) => (
                   <button
                     key={tpl.id}
                     type="button"
                     onClick={() => applyTemplate(tpl)}
-                    className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                    className={`rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
                       selectedTemplateId === tpl.id
                         ? "border-indigo-500/60 bg-indigo-500/10"
                         : "border-white/10 bg-[#090b12] hover:border-white/20"
@@ -467,7 +649,7 @@ export function TimerStudioClient({
 
         {/* Right: Inspector Controls */}
         <div className="xl:col-span-5 space-y-5">
-          {/* General & Duration */}
+          {/* Configuration & Duration */}
           <Card>
             <CardHeader className="pb-3">
               <CardTitle>Configuration & Duration</CardTitle>
@@ -618,19 +800,32 @@ export function TimerStudioClient({
             </CardContent>
           </Card>
 
-          {/* Appearance Customization */}
+          {/* Typography, Colors & Background */}
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle>Appearance & Typography</CardTitle>
+              <CardTitle>Typography, Colors & Motion</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <Label htmlFor="label-text">Header Label</Label>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="label-text">Upper Label</Label>
+                    <label className="flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={customization.showLabel !== false}
+                        onChange={(e) => updateCustom("showLabel", e.target.checked)}
+                        className="accent-indigo-500 cursor-pointer"
+                      />
+                      <span>Show</span>
+                    </label>
+                  </div>
                   <Input
                     id="label-text"
+                    disabled={customization.showLabel === false}
                     value={customization.label}
                     onChange={(e) => updateCustom("label", e.target.value)}
+                    placeholder="Optional upper text"
                   />
                 </div>
                 <div className="space-y-1">
@@ -648,9 +843,28 @@ export function TimerStudioClient({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1">
-                  <Label htmlFor="text-color">Text Color</Label>
+                  <Label htmlFor="font-weight">Weight</Label>
+                  <Select
+                    id="font-weight"
+                    value={customization.fontWeight}
+                    onChange={(e) =>
+                      updateCustom(
+                        "fontWeight",
+                        e.target.value as TimerCustomization["fontWeight"]
+                      )
+                    }
+                  >
+                    <option value="400">Regular (400)</option>
+                    <option value="500">Medium (500)</option>
+                    <option value="600">Semibold (600)</option>
+                    <option value="700">Bold (700)</option>
+                    <option value="800">ExtraBold (800)</option>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="text-color">Text</Label>
                   <Input
                     id="text-color"
                     type="color"
@@ -660,7 +874,7 @@ export function TimerStudioClient({
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="accent-color">Accent Color</Label>
+                  <Label htmlFor="accent-color">Accent</Label>
                   <Input
                     id="accent-color"
                     type="color"
@@ -711,9 +925,9 @@ export function TimerStudioClient({
               </div>
 
               {customization.backgroundType === "GRADIENT" ? (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-2.5">
                   <div className="space-y-1">
-                    <Label htmlFor="grad-from">Gradient Start</Label>
+                    <Label htmlFor="grad-from">From</Label>
                     <Input
                       id="grad-from"
                       type="color"
@@ -723,13 +937,26 @@ export function TimerStudioClient({
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label htmlFor="grad-to">Gradient End</Label>
+                    <Label htmlFor="grad-to">To</Label>
                     <Input
                       id="grad-to"
                       type="color"
                       value={customization.gradientTo}
                       onChange={(e) => updateCustom("gradientTo", e.target.value)}
                       className="h-10 p-1 cursor-pointer"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="grad-angle">Angle ({customization.gradientAngle}°)</Label>
+                    <Input
+                      id="grad-angle"
+                      type="number"
+                      min={0}
+                      max={360}
+                      value={customization.gradientAngle}
+                      onChange={(e) =>
+                        updateCustom("gradientAngle", Number(e.target.value) || 0)
+                      }
                     />
                   </div>
                 </div>
@@ -756,15 +983,83 @@ export function TimerStudioClient({
                 </div>
               )}
 
+              {/* Animations */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="space-y-1">
+                  <Label>Beat Motion</Label>
+                  <Select
+                    value={customization.animationStyle}
+                    onChange={(e) =>
+                      updateCustom(
+                        "animationStyle",
+                        e.target.value as TimerCustomization["animationStyle"]
+                      )
+                    }
+                  >
+                    <option value="NONE">None</option>
+                    <option value="SMOOTH">Smooth</option>
+                    <option value="PULSE">Pulse</option>
+                    <option value="BOUNCE">Bounce</option>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label>Intro</Label>
+                  <Select
+                    value={customization.introAnimation}
+                    onChange={(e) =>
+                      updateCustom(
+                        "introAnimation",
+                        e.target.value as TimerCustomization["introAnimation"]
+                      )
+                    }
+                  >
+                    <option value="NONE">None</option>
+                    <option value="FADE">Fade</option>
+                    <option value="SCALE">Scale</option>
+                    <option value="SLIDE">Slide</option>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label>Ending</Label>
+                  <Select
+                    value={customization.endingAnimation}
+                    onChange={(e) =>
+                      updateCustom(
+                        "endingAnimation",
+                        e.target.value as TimerCustomization["endingAnimation"]
+                      )
+                    }
+                  >
+                    <option value="NONE">None</option>
+                    <option value="FADE">Fade</option>
+                    <option value="PULSE">Pulse</option>
+                    <option value="FLASH">Flash</option>
+                  </Select>
+                </div>
+              </div>
+
+              {/* Sliders */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <Label>Font Size ({customization.fontSize}px)</Label>
                   <input
                     type="range"
                     min={48}
-                    max={220}
+                    max={320}
                     value={customization.fontSize}
                     onChange={(e) => updateCustom("fontSize", Number(e.target.value))}
+                    className="w-full accent-indigo-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label>Clock Scale ({customization.clockScale.toFixed(2)}x)</Label>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={1.6}
+                    step={0.05}
+                    value={customization.clockScale}
+                    onChange={(e) => updateCustom("clockScale", Number(e.target.value))}
                     className="w-full accent-indigo-500"
                   />
                 </div>
@@ -779,36 +1074,76 @@ export function TimerStudioClient({
                     className="w-full accent-indigo-500"
                   />
                 </div>
+                <div className="space-y-1">
+                  <Label>Shadow ({customization.shadowIntensity}%)</Label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={customization.shadowIntensity}
+                    onChange={(e) => updateCustom("shadowIntensity", Number(e.target.value))}
+                    className="w-full accent-indigo-500"
+                  />
+                </div>
+                <div className="col-span-2 space-y-1">
+                  <Label>Corner Radius ({customization.borderRadius}px)</Label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={64}
+                    value={customization.borderRadius}
+                    onChange={(e) => updateCustom("borderRadius", Number(e.target.value))}
+                    className="w-full accent-indigo-500"
+                  />
+                </div>
               </div>
 
-              <div className="flex items-center justify-between pt-1">
-                <Label htmlFor="show-bar">Show Linear Progress Bar</Label>
-                <Switch
-                  id="show-bar"
-                  checked={customization.showProgressBar}
-                  onCheckedChange={(v) => updateCustom("showProgressBar", v)}
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="show-telemetry">Show Frame Telemetry</Label>
-                <Switch
-                  id="show-telemetry"
-                  checked={customization.showDateTime}
-                  onCheckedChange={(v) => updateCustom("showDateTime", v)}
-                />
+              <div className="space-y-2.5 pt-1">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="show-bar">Show Linear Progress Bar</Label>
+                  <Switch
+                    id="show-bar"
+                    checked={customization.showProgressBar}
+                    onCheckedChange={(v) => updateCustom("showProgressBar", v)}
+                  />
+                </div>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="show-circ">Circular Arc (HUD Mode)</Label>
+                  <Switch
+                    id="show-circ"
+                    checked={customization.showCircularProgress}
+                    onCheckedChange={(v) => updateCustom("showCircularProgress", v)}
+                  />
+                </div>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="show-telemetry">Show Frame Telemetry</Label>
+                  <Switch
+                    id="show-telemetry"
+                    checked={customization.showDateTime}
+                    onCheckedChange={(v) => updateCustom("showDateTime", v)}
+                  />
+                </div>
               </div>
             </CardContent>
           </Card>
 
-          {/* Audio Settings */}
+          {/* Audio Settings & Custom Upload */}
           <Card>
-            <CardHeader className="pb-3">
+            <CardHeader className="pb-3 flex flex-row items-center justify-between">
               <CardTitle className="flex items-center gap-2">
                 <Volume2 className="h-4 w-4 text-indigo-400" />
                 Audio Settings
               </CardTitle>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => audioEngineRef.current?.playBell(audioSettings.volume)}
+              >
+                <Bell className="h-3.5 w-3.5" />
+                <span>Test Bell</span>
+              </Button>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="audio-mode">Audio Track</Label>
                 <Select
@@ -828,6 +1163,98 @@ export function TimerStudioClient({
                   ))}
                 </Select>
               </div>
+
+              {audioSettings.mode === "CUSTOM" && (
+                <div className="space-y-2 rounded-xl border border-white/10 bg-[#090b12] p-3">
+                  <div className="flex items-center justify-between">
+                    <Label>Custom Audio Asset</Label>
+                    <input
+                      ref={audioFileInputRef}
+                      type="file"
+                      accept="audio/*"
+                      className="hidden"
+                      onChange={handleAudioUpload}
+                    />
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={uploadingAudio}
+                      onClick={() => audioFileInputRef.current?.click()}
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>{uploadingAudio ? "Uploading..." : "Upload Audio"}</span>
+                    </Button>
+                  </div>
+                  <Select
+                    value={audioSettings.assetId ?? ""}
+                    onChange={(e) =>
+                      setAudioSettings((prev) => ({
+                        ...prev,
+                        assetId: e.target.value || null,
+                      }))
+                    }
+                  >
+                    <option value="">Select uploaded audio...</option>
+                    {audioAssets.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({Math.round(a.fileSizeBytes / 1024)} KB)
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <Label>Volume ({Math.round(audioSettings.volume * 100)}%)</Label>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={audioSettings.volume}
+                  onChange={(e) =>
+                    setAudioSettings((prev) => ({
+                      ...prev,
+                      volume: Number(e.target.value),
+                    }))
+                  }
+                  className="w-full accent-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label>Fade In (sec)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={audioSettings.fadeInSeconds}
+                    onChange={(e) =>
+                      setAudioSettings((prev) => ({
+                        ...prev,
+                        fadeInSeconds: Number(e.target.value) || 0,
+                      }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label>Fade Out (sec)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={audioSettings.fadeOutSeconds}
+                    onChange={(e) =>
+                      setAudioSettings((prev) => ({
+                        ...prev,
+                        fadeOutSeconds: Number(e.target.value) || 0,
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+
               <div className="flex items-center justify-between">
                 <Label htmlFor="bell-end">Bell Sound on Completion</Label>
                 <Switch

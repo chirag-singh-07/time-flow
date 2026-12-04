@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@timeflow/db";
 import { getSession } from "@/lib/auth";
+import { getStorageRoot } from "@/lib/storage";
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // 25 MB
 const ALLOWED_AUDIO_MIME = new Map<string, string>([
@@ -16,13 +17,6 @@ const ALLOWED_AUDIO_MIME = new Map<string, string>([
   ["audio/mp4", ".m4a"],
   ["audio/webm", ".weba"],
 ]);
-
-function getStorageRoot(): string {
-  const configured = process.env.STORAGE_ROOT || "./storage";
-  return path.isAbsolute(configured)
-    ? configured
-    : path.resolve(process.cwd(), "../../", configured);
-}
 
 export async function GET() {
   const session = await getSession();

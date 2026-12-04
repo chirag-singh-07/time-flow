@@ -21,7 +21,7 @@ export const loginSchema = z.object({
 
 export const timerCustomizationSchema = z.object({
   fontFamily: z.string().min(1).max(80).default("JetBrains Mono"),
-  fontSize: z.number().int().min(24).max(320).default(120),
+  fontSize: z.number().int().min(24).max(320).default(180),
   fontWeight: z.enum(["400", "500", "600", "700", "800"]).default("700"),
   textColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#FFFFFF"),
   accentColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#6366F1"),
@@ -42,6 +42,7 @@ export const timerCustomizationSchema = z.object({
   showDateTime: z.boolean().default(false),
   introAnimation: z.enum(["NONE", "FADE", "SCALE", "SLIDE"]).default("FADE"),
   endingAnimation: z.enum(["NONE", "FADE", "PULSE", "FLASH"]).default("PULSE"),
+  showLabel: z.boolean().default(true),
   label: z.string().max(80).default("FOCUS SESSION"),
 });
 

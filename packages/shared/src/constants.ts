@@ -91,7 +91,7 @@ export function getRenderDimensions(
 
 export const DEFAULT_TIMER_CUSTOMIZATION = {
   fontFamily: "JetBrains Mono",
-  fontSize: 120,
+  fontSize: 180,
   fontWeight: "700" as "400" | "500" | "600" | "700" | "800",
   textColor: "#FFFFFF",
   accentColor: "#6366F1",
@@ -112,5 +112,6 @@ export const DEFAULT_TIMER_CUSTOMIZATION = {
   showDateTime: false,
   introAnimation: "FADE" as "NONE" | "FADE" | "SCALE" | "SLIDE",
   endingAnimation: "PULSE" as "NONE" | "FADE" | "PULSE" | "FLASH",
+  showLabel: true,
   label: "FOCUS SESSION",
 };

@@ -11,22 +11,33 @@ import type {
 import { getSession } from "@/lib/auth";
 import {
   TimerStudioClient,
+  type AudioAssetRecord,
   type SavedTimerRecord,
   type TemplateRecord,
 } from "@/components/timer/TimerStudioClient";
 
-export default async function TimerStudioPage() {
+export default async function TimerStudioPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ templateId?: string }>;
+}) {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const [timers, templates] = await Promise.all([
+  const resolvedParams = await searchParams;
+
+  const [timers, templates, audioAssets] = await Promise.all([
     prisma.timerConfiguration.findMany({
       where: { userId: session.userId },
       orderBy: { updatedAt: "desc" },
     }),
     prisma.timerTemplate.findMany({
       where: { OR: [{ isSystem: true }, { userId: session.userId }] },
-      orderBy: [{ isSystem: "desc" }, { category: "asc" }],
+      orderBy: [{ isSystem: "asc" }, { category: "asc" }, { name: "asc" }],
+    }),
+    prisma.audioAsset.findMany({
+      where: { OR: [{ isSystem: true }, { userId: session.userId }] },
+      orderBy: [{ isSystem: "desc" }, { createdAt: "desc" }],
     }),
   ]);
 
@@ -55,5 +66,20 @@ export default async function TimerStudioPage() {
     isSystem: tpl.isSystem,
   }));
 
-  return <TimerStudioClient initialTimers={initialTimers} templates={mappedTemplates} />;
+  const mappedAudio: AudioAssetRecord[] = audioAssets.map((a) => ({
+    id: a.id,
+    name: a.name,
+    category: a.category,
+    fileSizeBytes: a.fileSizeBytes,
+    isSystem: a.isSystem,
+  }));
+
+  return (
+    <TimerStudioClient
+      initialTimers={initialTimers}
+      templates={mappedTemplates}
+      initialAudioAssets={mappedAudio}
+      initialTemplateId={resolvedParams.templateId ?? null}
+    />
+  );
 }

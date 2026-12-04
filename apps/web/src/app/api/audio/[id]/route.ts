@@ -3,13 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@timeflow/db";
 import { getSession } from "@/lib/auth";
-
-function getStorageRoot(): string {
-  const configured = process.env.STORAGE_ROOT || "./storage";
-  return path.isAbsolute(configured)
-    ? configured
-    : path.resolve(process.cwd(), "../../", configured);
-}
+import { getStorageRoot } from "@/lib/storage";
 
 export async function DELETE(
   _request: Request,

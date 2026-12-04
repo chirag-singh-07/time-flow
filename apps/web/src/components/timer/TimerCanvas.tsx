@@ -98,12 +98,22 @@ export function TimerCanvas({
   }
   const combinedTextShadow = textShadowParts.length > 0 ? textShadowParts.join(", ") : undefined;
 
+  const fontFamilyStack =
+    customization.fontFamily === "JetBrains Mono"
+      ? '"JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, SFMono-Regular, monospace'
+      : customization.fontFamily === "Space Grotesk"
+      ? '"Space Grotesk", "Bahnschrift", "Segoe UI", ui-sans-serif, system-ui, sans-serif'
+      : customization.fontFamily === "Inter"
+      ? '"Inter", "Segoe UI", ui-sans-serif, system-ui, -apple-system, sans-serif'
+      : `${customization.fontFamily}, ui-sans-serif, system-ui, sans-serif`;
+
   const baseSize = compact
-    ? customization.fontSize * 0.34
+    ? customization.fontSize * 0.36
     : aspectRatio === "9:16"
-    ? customization.fontSize * 0.52
-    : customization.fontSize * 0.64;
-  const computedFontSize = Math.max(20, Math.round(baseSize * customization.clockScale));
+    ? customization.fontSize * 0.62
+    : customization.fontSize * 0.85;
+  const computedFontSize = Math.max(24, Math.round(baseSize * customization.clockScale));
+  const shouldShowLabel = customization.showLabel !== false && Boolean(customization.label?.trim());
 
   const radius = 128;
   const circumference = 2 * Math.PI * radius;
@@ -192,7 +202,7 @@ export function TimerCanvas({
           transition: customization.animationStyle === "SMOOTH" ? "transform 80ms linear" : undefined,
         }}
       >
-        {customization.label && (
+        {shouldShowLabel && (
           <span
             className={`${compact ? "text-[9px]" : "text-xs"} font-semibold uppercase tracking-[0.28em] opacity-85`}
             style={{ color: customization.accentColor }}
@@ -205,7 +215,7 @@ export function TimerCanvas({
         (customization.showCircularProgress && style === "FUTURISTIC") ? (
           <div className="relative flex items-center justify-center">
             <svg
-              className={`${compact ? "h-32 w-32" : "h-60 w-60 sm:h-64 sm:w-64"} -rotate-90`}
+              className={`${compact ? "h-32 w-32" : "h-64 w-64 sm:h-72 sm:w-72"} -rotate-90`}
               viewBox="0 0 300 300"
             >
               <circle
@@ -234,8 +244,8 @@ export function TimerCanvas({
             <div
               className="absolute tabular-nums leading-none"
               style={{
-                fontFamily: customization.fontFamily,
-                fontSize: `${Math.round(computedFontSize * 0.65)}px`,
+                fontFamily: fontFamilyStack,
+                fontSize: `${Math.round(computedFontSize * 0.56)}px`,
                 fontWeight: customization.fontWeight,
                 color: customization.textColor,
                 textShadow: combinedTextShadow,
@@ -246,7 +256,7 @@ export function TimerCanvas({
           </div>
         ) : style === "ANALOG" ? (
           <div className="flex flex-col items-center gap-3">
-            <svg className={compact ? "h-24 w-24" : "h-48 w-48"} viewBox="0 0 200 200">
+            <svg className={compact ? "h-24 w-24" : "h-52 w-52"} viewBox="0 0 200 200">
               <circle
                 cx="100"
                 cy="100"
@@ -300,9 +310,9 @@ export function TimerCanvas({
               <circle cx="100" cy="100" r="5" fill={customization.accentColor} />
             </svg>
             <div
-              className={`tabular-nums font-semibold ${compact ? "text-sm" : "text-2xl"}`}
+              className={`tabular-nums font-semibold ${compact ? "text-sm" : "text-3xl"}`}
               style={{
-                fontFamily: customization.fontFamily,
+                fontFamily: fontFamilyStack,
                 color: customization.textColor,
                 textShadow: combinedTextShadow,
               }}
@@ -319,7 +329,7 @@ export function TimerCanvas({
               <React.Fragment key={idx}>
                 {idx > 0 && (
                   <span
-                    className={`${compact ? "text-lg" : "text-3xl"} font-bold opacity-60`}
+                    className={`${compact ? "text-lg" : "text-4xl"} font-bold opacity-60`}
                     style={{ color: customization.accentColor }}
                   >
                     :
@@ -329,11 +339,11 @@ export function TimerCanvas({
                   className={`relative flex items-center justify-center rounded-2xl border border-white/15 bg-[#111420] shadow-2xl tabular-nums ${
                     compact
                       ? "min-w-[40px] px-2 py-2"
-                      : "min-w-[74px] sm:min-w-[96px] px-4 py-5"
+                      : "min-w-[84px] sm:min-w-[116px] px-5 py-6"
                   }`}
                   style={{
-                    fontFamily: customization.fontFamily,
-                    fontSize: `${Math.round(computedFontSize * 0.72)}px`,
+                    fontFamily: fontFamilyStack,
+                    fontSize: `${Math.round(computedFontSize * 0.7)}px`,
                     fontWeight: customization.fontWeight,
                     color: customization.textColor,
                     textShadow: combinedTextShadow,
@@ -351,7 +361,7 @@ export function TimerCanvas({
             <div
               className="tabular-nums leading-none tracking-tight select-none"
               style={{
-                fontFamily: customization.fontFamily,
+                fontFamily: fontFamilyStack,
                 fontSize: `${computedFontSize}px`,
                 fontWeight:
                   style === "MINIMALIST_TYPOGRAPHY" ? "800" : customization.fontWeight,
