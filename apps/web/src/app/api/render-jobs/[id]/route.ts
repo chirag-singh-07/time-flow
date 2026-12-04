@@ -4,6 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import { prisma } from "@timeflow/db";
 import { getSession } from "@/lib/auth";
+import { recomputeBatchState } from "@/lib/batch-jobs";
 import { enqueueVideoRenderJob } from "@/lib/queue";
 import { getStorageRoot } from "@/lib/storage";
 
@@ -42,6 +43,9 @@ export async function PATCH(
       where: { id },
       data: { status: "CANCELLED", errorMessage: "Cancelled by user" },
     });
+    if (updated.batchJobId) {
+      await recomputeBatchState(updated.batchJobId);
+    }
     return NextResponse.json({ job: updated });
   }
 
@@ -65,6 +69,9 @@ export async function PATCH(
       completedAt: null,
     },
   });
+  if (updated.batchJobId) {
+    await recomputeBatchState(updated.batchJobId);
+  }
 
   await enqueueVideoRenderJob({
     renderJobId: updated.id,

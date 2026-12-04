@@ -86,14 +86,30 @@ async function startDbFallbackWorker() {
     try {
       const slots = CONCURRENCY - active.size;
       const queuedJobs = await prisma.renderJob.findMany({
-        where: { status: "QUEUED" },
+        where: {
+          status: "QUEUED",
+          OR: [{ batchJobId: null }, { batchJob: { status: { not: "PAUSED" } } }],
+        },
         orderBy: { createdAt: "asc" },
-        take: slots,
-        select: { id: true, strategy: true },
+        take: slots * 2,
+        select: {
+          id: true,
+          batchJobId: true,
+          batchJob: { select: { concurrency: true } },
+        },
       });
 
       for (const job of queuedJobs) {
         if (active.size >= CONCURRENCY) break;
+
+        if (job.batchJobId && job.batchJob) {
+          const batchRunning = await prisma.renderJob.count({
+            where: { batchJobId: job.batchJobId, status: "RUNNING" },
+          });
+          if (batchRunning >= job.batchJob.concurrency) {
+            continue;
+          }
+        }
 
         // Atomically claim the job
         const claimed = await prisma.renderJob.updateMany({

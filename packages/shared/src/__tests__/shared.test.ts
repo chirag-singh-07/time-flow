@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  SAMPLE_BATCH_CSV,
   calculateRemainingSeconds,
   computeFrameTransforms,
   computeTotalFrames,
@@ -8,6 +9,8 @@ import {
   encryptSecret,
   formatCountdown,
   getRenderDimensions,
+  parseBatchCsv,
+  parseDurationText,
 } from "../index.js";
 
 describe("shared deterministic timer math", () => {
@@ -71,5 +74,24 @@ describe("shared secret encryption", () => {
     const encrypted = encryptSecret(token, key);
     assert.notEqual(encrypted, token);
     assert.equal(decryptSecret(encrypted, key), token);
+  });
+});
+
+describe("batch duration and CSV parsing", () => {
+  it("parses unit strings, colons, and numeric seconds", () => {
+    assert.equal(parseDurationText("30s"), 30);
+    assert.equal(parseDurationText("25m"), 1500);
+    assert.equal(parseDurationText("24h"), 86400);
+    assert.equal(parseDurationText("01:30:00"), 5400);
+    assert.equal(parseDurationText("05:30"), 330);
+    assert.equal(parseDurationText("invalid"), null);
+  });
+
+  it("parses the sample batch CSV cleanly", () => {
+    const parsed = parseBatchCsv(SAMPLE_BATCH_CSV);
+    assert.equal(parsed.errors.length, 0);
+    assert.equal(parsed.rows.length, 7);
+    assert.equal(parsed.rows[2]?.resolution, "4K");
+    assert.equal(parsed.rows[6]?.durationSeconds, 86400);
   });
 });

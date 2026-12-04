@@ -34,6 +34,35 @@ async function withDbRetry<T>(fn: () => Promise<T>, retries = 3): Promise<T> {
   throw lastErr;
 }
 
+async function syncBatchJobStats(batchJobId: string | null) {
+  if (!batchJobId) return;
+  const jobs = await prisma.renderJob.findMany({
+    where: { batchJobId },
+    select: { status: true },
+  });
+  const totalItems = jobs.length;
+  const completedItems = jobs.filter((j) => j.status === "COMPLETED").length;
+  const failedItems = jobs.filter((j) => j.status === "FAILED").length;
+  const runningCount = jobs.filter((j) => j.status === "RUNNING").length;
+  const queuedCount = jobs.filter((j) => j.status === "QUEUED" || j.status === "PENDING").length;
+  const pausedCount = jobs.filter((j) => j.status === "PAUSED").length;
+  const cancelledCount = jobs.filter((j) => j.status === "CANCELLED").length;
+
+  let status: "QUEUED" | "RUNNING" | "PAUSED" | "COMPLETED" | "FAILED" | "CANCELLED" = "QUEUED";
+  if (runningCount > 0) status = "RUNNING";
+  else if (pausedCount > 0 && queuedCount === 0) status = "PAUSED";
+  else if (queuedCount > 0) status = "QUEUED";
+  else if (totalItems > 0 && completedItems === totalItems) status = "COMPLETED";
+  else if (totalItems > 0 && cancelledCount === totalItems) status = "CANCELLED";
+  else if (failedItems > 0) status = "FAILED";
+  else if (completedItems > 0) status = "COMPLETED";
+
+  await prisma.batchJob.update({
+    where: { id: batchJobId },
+    data: { totalItems, completedItems, failedItems, status },
+  });
+}
+
 export async function processRenderJob(
   payload: RenderJobPayload,
   onEvent?: (event: Record<string, unknown>) => void
@@ -44,7 +73,7 @@ export async function processRenderJob(
   const job = await withDbRetry(() =>
     prisma.renderJob.findUnique({
       where: { id: renderJobId },
-      include: { timerConfig: true },
+      include: { timerConfig: true, batchJob: { select: { id: true, status: true } } },
     })
   );
 
@@ -52,7 +81,7 @@ export async function processRenderJob(
     throw new Error(`RenderJob ${renderJobId} not found`);
   }
 
-  if (job.status === "CANCELLED") {
+  if (job.status === "CANCELLED" || job.status === "PAUSED" || job.batchJob?.status === "PAUSED") {
     return;
   }
 
@@ -74,6 +103,7 @@ export async function processRenderJob(
       },
     })
   );
+  await syncBatchJobStats(job.batchJobId).catch(() => {});
 
   onEvent?.({ jobId: renderJobId, status: "RUNNING", progress: 0, currentFrame: 0 });
 
@@ -223,6 +253,7 @@ export async function processRenderJob(
       currentFrame: totalFrames,
       totalFrames,
     });
+    await syncBatchJobStats(job.batchJobId).catch(() => {});
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown render failure";
     const isCancelled = message === "RENDER_CANCELLED" || abortController.signal.aborted;
@@ -234,6 +265,7 @@ export async function processRenderJob(
         errorMessage: isCancelled ? "Cancelled by user" : message.slice(0, 1000),
       },
     });
+    await syncBatchJobStats(job.batchJobId).catch(() => {});
 
     onEvent?.({
       jobId: renderJobId,
