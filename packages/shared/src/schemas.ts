@@ -101,3 +101,24 @@ export const applicationSettingsSchema = z.object({
   storagePath: z.string().min(1).max(260).default("./storage"),
   renderConcurrency: z.number().int().min(1).max(16).default(2),
 });
+
+export const RENDER_STRATEGIES = ["AUTO", "FFMPEG_FAST_PATH", "REMOTION"] as const;
+export type RenderStrategy = (typeof RENDER_STRATEGIES)[number];
+
+export const createRenderJobSchema = z.object({
+  timerConfigId: z.string().min(1, "Timer configuration is required"),
+  title: z.string().trim().min(1).max(140).optional(),
+  durationOverrideSeconds: z.number().int().min(1).max(172800).optional(),
+  resolution: z.enum(RESOLUTION_PRESETS).optional(),
+  aspectRatio: z.enum(ASPECT_RATIOS).optional(),
+  fps: z
+    .number()
+    .int()
+    .refine((v) => (FPS_OPTIONS as readonly number[]).includes(v), {
+      message: "FPS must be 24, 30, or 60",
+    })
+    .optional(),
+  bitrateKbps: z.number().int().min(1000).max(50000).default(8000),
+  strategy: z.enum(RENDER_STRATEGIES).default("AUTO"),
+  priority: z.number().int().min(1).max(10).default(5),
+});

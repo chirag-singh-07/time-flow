@@ -26,7 +26,13 @@ loadRootEnv();
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@timeflow/shared", "@timeflow/db"],
-  serverExternalPackages: ["bcryptjs", "@prisma/client"],
+  serverExternalPackages: [
+    "bcryptjs",
+    "@prisma/client",
+    "@remotion/bundler",
+    "@remotion/renderer",
+    "esbuild",
+  ],
 };
 
 export default nextConfig;

@@ -1,17 +1,45 @@
-import { PhasePlaceholder } from "@/components/layout/PhasePlaceholder";
+import React from "react";
+import { redirect } from "next/navigation";
+import { prisma } from "@timeflow/db";
+import type { AspectRatio, ResolutionPreset } from "@timeflow/shared";
+import { getSession } from "@/lib/auth";
+import { RENDER_JOB_INCLUDE, serializeRenderJob } from "@/lib/render-jobs";
+import {
+  VideoGeneratorClient,
+  type TimerOption,
+} from "@/components/generator/VideoGeneratorClient";
 
-export default function VideoGeneratorPage() {
-  return (
-    <PhasePlaceholder
-      title="Video Generator"
-      description="Render frame-accurate MP4 videos using Remotion and FFmpeg H.264/AAC encoding."
-      phase="Phase 3"
-      capabilities={[
-        "1080p, 1440p QHD, and 4K UHD output",
-        "16:9, 9:16 vertical, and 1:1 square formats",
-        "Hybrid FFmpeg fast-path for long static timers (up to 24h)",
-        "Live SSE render progress, validation, and MP4 download",
-      ]}
-    />
-  );
+export default async function VideoGeneratorPage() {
+  const session = await getSession();
+  if (!session) redirect("/login");
+
+  const [timers, jobs] = await Promise.all([
+    prisma.timerConfiguration.findMany({
+      where: { userId: session.userId },
+      orderBy: { updatedAt: "desc" },
+      select: {
+        id: true,
+        name: true,
+        style: true,
+        durationSeconds: true,
+        resolution: true,
+        aspectRatio: true,
+        fps: true,
+      },
+    }),
+    prisma.renderJob.findMany({
+      where: { userId: session.userId },
+      include: RENDER_JOB_INCLUDE,
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    }),
+  ]);
+
+  const mappedTimers: TimerOption[] = timers.map((t) => ({
+    ...t,
+    resolution: t.resolution as ResolutionPreset,
+    aspectRatio: t.aspectRatio as AspectRatio,
+  }));
+
+  return <VideoGeneratorClient timers={mappedTimers} initialJobs={jobs.map(serializeRenderJob)} />;
 }
