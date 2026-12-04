@@ -5,6 +5,7 @@ import { Redis } from "ioredis";
 import { Worker } from "bullmq";
 import { prisma } from "@timeflow/db";
 import { processRenderJob, type RenderJobPayload } from "./render-processor.js";
+import { processUploadJob, type UploadJobPayload } from "./upload-processor.js";
 
 const REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
 const CONCURRENCY = Math.max(1, Number(process.env.RENDER_CONCURRENCY || 2));
@@ -47,19 +48,35 @@ async function startBullMqWorker() {
     }
   );
 
+  const uploadWorker = new Worker<UploadJobPayload>(
+    "youtube-upload",
+    async (job) => {
+      await processUploadJob(job.data);
+    },
+    {
+      connection,
+      concurrency: 2,
+      lockDuration: 300_000,
+    }
+  );
+
   worker.on("ready", () => {
     console.log(
-      `[TimeFlow Worker] BullMQ connected to Redis (${REDIS_URL}), concurrency=${CONCURRENCY}`
+      `[TimeFlow Worker] BullMQ connected to Redis (${REDIS_URL}), renderConcurrency=${CONCURRENCY}`
     );
   });
 
   worker.on("failed", (job, err) => {
-    console.error(`[TimeFlow Worker] Job ${job?.id} failed:`, err.message);
+    console.error(`[TimeFlow Worker] Render job ${job?.id} failed:`, err.message);
+  });
+
+  uploadWorker.on("failed", (job, err) => {
+    console.error(`[TimeFlow Worker] Upload job ${job?.id} failed:`, err.message);
   });
 
   const shutdown = async () => {
-    console.log("[TimeFlow Worker] Shutting down BullMQ worker gracefully...");
-    await worker.close();
+    console.log("[TimeFlow Worker] Shutting down BullMQ workers gracefully...");
+    await Promise.all([worker.close(), uploadWorker.close()]);
     connection.disconnect();
     pub.disconnect();
     await prisma.$disconnect();
@@ -126,6 +143,31 @@ async function startDbFallbackWorker() {
             active.delete(task);
           });
         active.add(task);
+      }
+
+      // Claim queued YouTube upload jobs
+      if (active.size < CONCURRENCY) {
+        const queuedUploads = await prisma.uploadJob.findMany({
+          where: { status: "QUEUED" },
+          orderBy: { createdAt: "asc" },
+          take: 2,
+          select: { id: true },
+        });
+        for (const u of queuedUploads) {
+          const claimed = await prisma.uploadJob.updateMany({
+            where: { id: u.id, status: "QUEUED" },
+            data: { status: "RUNNING", startedAt: new Date() },
+          });
+          if (claimed.count === 0) continue;
+          const uTask = processUploadJob({ uploadJobId: u.id })
+            .catch((err) => {
+              console.error(`[TimeFlow Worker] UploadJob ${u.id} error:`, err.message);
+            })
+            .finally(() => {
+              active.delete(uTask);
+            });
+          active.add(uTask);
+        }
       }
     } finally {
       polling = false;

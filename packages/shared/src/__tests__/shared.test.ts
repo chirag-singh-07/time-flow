@@ -15,6 +15,7 @@ import {
   parseBatchCsv,
   parseDurationText,
 } from "../index.js";
+import { buildContentRangeHeader, buildGoogleOAuthUrl } from "../youtube.js";
 
 describe("shared deterministic timer math", () => {
   it("computes exact frame counts for 10m, 1h, and 24h at 30fps", () => {
@@ -133,5 +134,25 @@ describe("thumbnail HTML and metadata generation", () => {
     assert.ok(html.includes("1280px"));
     assert.ok(html.includes("10 MINUTE &lt;TIMER&gt;"));
     assert.ok(!html.includes("<TIMER>"));
+  });
+});
+
+describe("youtube oauth and resumable upload helpers", () => {
+  it("builds valid Google OAuth consent URL with offline access and state", () => {
+    const url = new URL(
+      buildGoogleOAuthUrl({
+        clientId: "test-client-id",
+        redirectUri: "http://localhost:3000/api/youtube/callback",
+        state: "csrf-state-123",
+      })
+    );
+    assert.equal(url.origin, "https://accounts.google.com");
+    assert.equal(url.searchParams.get("access_type"), "offline");
+    assert.equal(url.searchParams.get("state"), "csrf-state-123");
+    assert.ok(url.searchParams.get("scope")?.includes("youtube.upload"));
+  });
+
+  it("formats RFC Content-Range headers for resumable chunks", () => {
+    assert.equal(buildContentRangeHeader(0, 5242879, 10000000), "bytes 0-5242879/10000000");
   });
 });

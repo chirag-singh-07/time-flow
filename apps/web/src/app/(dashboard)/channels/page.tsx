@@ -1,17 +1,54 @@
-import { PhasePlaceholder } from "@/components/layout/PhasePlaceholder";
+import React from "react";
+import { redirect } from "next/navigation";
+import { prisma } from "@timeflow/db";
+import { getGoogleOAuthConfig } from "@timeflow/shared/youtube";
+import { getSession } from "@/lib/auth";
+import {
+  YouTubeChannelsClient,
+  type ChannelView,
+} from "@/components/channels/YouTubeChannelsClient";
 
-export default function ChannelsPage() {
+export default async function ChannelsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; connected?: string }>;
+}) {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const resolved = await searchParams;
+
+  const channels = await prisma.youTubeChannel.findMany({
+    where: { userId: session.userId },
+    select: {
+      id: true,
+      channelId: true,
+      channelTitle: true,
+      channelHandle: true,
+      thumbnailUrl: true,
+      subscriberCount: true,
+      tokenExpiresAt: true,
+      scope: true,
+      isVerifiedProject: true,
+      quotaUsedToday: true,
+      status: true,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const oauth = getGoogleOAuthConfig();
+
+  const mapped: ChannelView[] = channels.map((c) => ({
+    ...c,
+    tokenExpiresAt: c.tokenExpiresAt.toISOString(),
+  }));
+
   return (
-    <PhasePlaceholder
-      title="YouTube Channels"
-      description="Connect and manage YouTube channels securely via Google OAuth 2.0."
-      phase="Phase 6"
-      capabilities={[
-        "Official Google OAuth 2.0 authorization flow",
-        "AES-256-GCM encrypted token storage & refresh",
-        "API quota & unverified-project restriction diagnostics",
-        "Multi-channel connection management",
-      ]}
+    <YouTubeChannelsClient
+      oauthConfigured={oauth.configured}
+      redirectUri={oauth.redirectUri}
+      initialChannels={mapped}
+      bannerError={resolved.error ?? null}
+      bannerConnected={resolved.connected === "1"}
     />
   );
 }

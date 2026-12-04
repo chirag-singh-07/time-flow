@@ -122,3 +122,10 @@ export const createRenderJobSchema = z.object({
   strategy: z.enum(RENDER_STRATEGIES).default("AUTO"),
   priority: z.number().int().min(1).max(10).default(5),
 });
+
+export const createUploadJobSchema = z.object({
+  videoId: z.string().min(1, "Video is required"),
+  channelId: z.string().min(1, "YouTube channel is required"),
+  visibility: z.enum(["PRIVATE", "UNLISTED", "PUBLIC"]).default("PRIVATE"),
+  allowDuplicate: z.boolean().default(false),
+});

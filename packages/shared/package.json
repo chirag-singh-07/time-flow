@@ -13,6 +13,10 @@
     "./browser": {
       "types": "./dist/browser.d.ts",
       "default": "./dist/browser.js"
+    },
+    "./youtube": {
+      "types": "./dist/youtube.d.ts",
+      "default": "./dist/youtube.js"
     }
   },
   "scripts": {

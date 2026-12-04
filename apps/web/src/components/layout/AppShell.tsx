@@ -248,7 +248,7 @@ export function AppShell({
             </button>
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <span className="inline-block h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-              <span>Phase 5 Packaging & AI Active</span>
+              <span>Phase 6 YouTube API Active</span>
             </div>
           </div>
 

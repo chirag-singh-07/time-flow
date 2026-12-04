@@ -52,3 +52,29 @@ export async function enqueueVideoRenderJob(payload: {
     connection.disconnect();
   }
 }
+
+export async function enqueueYouTubeUploadJob(payload: {
+  uploadJobId: string;
+}): Promise<"bullmq" | "db-queue"> {
+  const redisUp = await isRedisReachable();
+  if (!redisUp) {
+    return "db-queue";
+  }
+
+  const connection = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+  const queue = new Queue("youtube-upload", { connection });
+
+  try {
+    await queue.add("upload-youtube", payload, {
+      jobId: payload.uploadJobId,
+      attempts: 3,
+      backoff: { type: "exponential", delay: 5000 },
+      removeOnComplete: 50,
+      removeOnFail: 100,
+    });
+    return "bullmq";
+  } finally {
+    await queue.close();
+    connection.disconnect();
+  }
+}
